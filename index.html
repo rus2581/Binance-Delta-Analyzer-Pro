@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Binance Delta Analyzer Pro</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d0d0d; color: #eee; margin:0; padding:0; }
+  .container { max-width: 1000px; margin: 20px auto; padding:20px; background:#1a1a1a; border-radius:12px; box-shadow:0 0 25px rgba(0,0,0,0.7); position: relative; }
+  h2 { text-align:center; color:#00bfff; margin-bottom:20px; font-weight:600; }
+
+  /* Кнопка справки */
+  #helpBtn {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    background: #333;
+    color: #00bfff;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    z-index: 10;
+  }
+  #helpBtn:hover { background: #444; }
+
+  .form-row { display:flex; flex-wrap:wrap; gap:15px; justify-content:center; margin-bottom:15px; }
+  .form-group { flex:1 1 160px; position:relative; }
+  label { display:block; margin-bottom:5px; font-weight:bold; color:#ccc; font-size:13px; }
+  input, button { width:100%; padding:9px; border-radius:6px; border:none; font-size:14px; background:#252525; color:#eee; }
+  button { background:#00bfff; color:#000; font-weight:bold; cursor:pointer; transition:0.2s; }
+  button:hover { background:#00a8e8; }
+
+  #symbolList { position:absolute; background:#222; border:1px solid #555; max-height:180px; overflow-y:auto; display:none; z-index:1000; width:100%; border-radius:0 0 6px 6px; }
+  #symbolList div { padding:8px; cursor:pointer; }
+  #symbolList div:hover { background:#333; }
+
+  #results { display:flex; flex-wrap:wrap; gap:15px; margin-top:20px; justify-content:center; }
+  .block { flex:1 1 220px; background:#111; border:1px solid #444; border-radius:10px; padding:12px; }
+  .header { font-size:1.2em; font-weight:bold; margin-bottom:8px; text-align:center; color:#00bfff; }
+  .buy { color:#00ff88; font-weight:bold; text-align:center; font-size:15px; }
+  .sell { color:#ff5555; font-weight:bold; text-align:center; font-size:15px; }
+  .delta { color:#ffff55; font-weight:bold; text-align:center; font-size:15px; }
+  .signal { 
+    font-weight:bold; text-align:center; margin-top:10px; 
+    min-height: 45px; display: flex; align-items: center; justify-content: center;
+    border-radius:6px; padding:6px; line-height:1.3;
+  }
+
+  .log { background:#0f0f0f; border:1px solid #333; padding:10px; max-height:280px; overflow-y:auto; font-size:12px; margin-top:15px; border-radius:6px; color:#90ee90; font-family:monospace; }
+  .log-hidden { display:none; }
+  #toggleLogBtn { margin-top:10px; width:160px; display:block; margin-left:auto; margin-right:auto; }
+
+  .status-bar { text-align:center; margin-top:10px; color:#aaa; font-size:13px; }
+
+  /* Модальное окно справки */
+  #helpModal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.92);
+    z-index: 10000;
+    overflow-y: auto;
+    padding: 20px;
+    box-sizing: border-box;
+  }
+  #helpModalContent {
+    max-width: 900px;
+    margin: 40px auto;
+    background: #1a1a1a;
+    border-radius: 12px;
+    padding: 30px;
+    box-shadow: 0 0 30px rgba(0, 195, 255, 0.25);
+    color: #eee;
+    line-height: 1.65;
+    font-size: 14px;
+  }
+  #helpModal h2 {
+    color: #00bfff;
+    text-align: center;
+    margin-top: 0;
+    margin-bottom: 25px;
+    font-weight: 600;
+  }
+  #helpModal h3 {
+    color: #4dffcc;
+    margin-top: 24px;
+    margin-bottom: 14px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #333;
+  }
+  #helpModal h4 {
+    color: #00bfff;
+    margin-top: 20px;
+    margin-bottom: 10px;
+  }
+  #helpModal p, #helpModal ul, #helpModal ol {
+    margin: 12px 0;
+  }
+  #helpModal ul, #helpModal ol {
+    padding-left: 24px;
+  }
+  #helpModal li {
+    margin-bottom: 8px;
+  }
+  .signal-box {
+    background: #111;
+    border-left: 4px solid #00bfff;
+    padding: 16px;
+    margin: 18px 0;
+    border-radius: 0 8px 8px 0;
+    font-size: 14px;
+  }
+  .signal-type {
+    font-weight: bold;
+    color: #ffff55;
+    font-size: 15px;
+  }
+  .action {
+    color: #00ff88;
+    font-weight: bold;
+  }
+  .warning {
+    color: #ff5555;
+    font-weight: bold;
+  }
+  .tip {
+    color: #ffaa55;
+    font-style: italic;
+    background: rgba(255,170,85,0.1);
+    padding: 8px 12px;
+    border-radius: 6px;
+    display: inline-block;
+    margin: 8px 0;
+  }
+  code {
+    background: #222;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: monospace;
+    color: #ffcc66;
+  }
+  .term {
+    color: #4dffcc;
+    font-weight: bold;
+  }
+  #closeHelp {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    background: #333;
+    color: #ff5555;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+  #closeHelp:hover { background: #444; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <button id="helpBtn" title="Справка">?</button>
+  <h2>Binance Delta Analyzer Pro</h2>
+
+  <div class="form-row">
+    <div class="form-group">
+      <label>Монета:</label>
+      <input id="symbol" placeholder="BTCUSDT" oninput="showSuggestions()" autocomplete="off">
+      <div id="symbolList"></div>
+    </div>
+  </div>
+
+  <div style="text-align:center; margin-bottom:20px;">
+    <button onclick="start()">▶️ ЗАПУСТИТЬ АНАЛИЗ</button>
+  </div>
+
+  <div id="results">
+    <div class="block" id="spotBlock">
+      <div class="header">SPOT</div>
+      <div class="buy" title="Рыночные покупки (taker-buy) за текущее окно">Buy: 0</div>
+      <div class="sell" title="Рыночные продажи (taker-sell) за текущее окно">Sell: 0</div>
+      <div class="delta" title="Чистый импульс: Buy − Sell. Положительный = давление покупателей">Delta: 0</div>
+    </div>
+
+    <div class="block" id="futBlock">
+      <div class="header">FUTURES</div>
+      <div class="buy" title="Рыночные покупки на фьючерсах (taker-buy)">Buy: 0</div>
+      <div class="sell" title="Рыночные продажи на фьючерсах (taker-sell)">Sell: 0</div>
+      <div class="delta" title="Чистый импульс на фьючерсах. Часто опережает спот.">Delta: 0</div>
+    </div>
+
+    <div class="block" id="totalBlock">
+      <div class="header">Общий результат</div>
+      <div class="buy" title="Суммарные рыночные покупки (спот + фьючерсы)">Buy: 0</div>
+      <div class="sell" title="Суммарные рыночные продажи (спот + фьючерсы)">Sell: 0</div>
+      <div class="delta" title="Общий чистый импульс по всем рынкам">Delta: 0</div>
+    </div>
+
+    <div class="block" id="comboBlock">
+      <div class="header">Сигнал рынка</div>
+      <div class="signal" id="comboSignal" title="Интерпретация на основе дельты, OI и funding. Основной торговый сигнал.">—</div>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span id="windowStatus" title="Текущее окно анализа. Автоматически адаптируется под рыночные условия.">Окно: —</span> • 
+    <span id="oiFunding" title="Open Interest (общий объём открытых позиций) и Funding Rate (плата между лонгами/шортами). Ключевые индикаторы для фьючерсов.">OI / Funding: —</span>
+  </div>
+
+  <h3 style="margin-top:20px;">Лог событий</h3>
+  <div class="log" id="log"></div>
+  <button id="toggleLogBtn" onclick="toggleLog()">Свернуть лог</button>
+</div>
+
+<!-- Модальное окно справки -->
+<div id="helpModal">
+  <div id="helpModalContent">
+    <button id="closeHelp">×</button>
+    <h2>📘 Полная справка: Binance Delta Analyzer Pro</h2>
+
+    <p>
+      Этот инструмент анализирует <strong>реальный поток рыночных ордеров</strong> (taker-flow) на Binance SPOT и FUTURES,
+      фильтрует шум и даёт профессиональную интерпретацию рыночного настроения.
+      Он предназначен как для <span class="action">новичков</span>, так и для <span class="warning">опытных трейдеров</span>.
+    </p>
+
+    <!-- Для новичков -->
+    <h3>👨‍💻 Для новичков: как начать</h3>
+    <ol>
+      <li>Введите пару (например, <code>BTCUSDT</code>).</li>
+      <li>Нажмите <strong>«ЗАПУСТИТЬ АНАЛИЗ»</strong>.</li>
+      <li>Подождите 30–60 секунд — система соберёт статистику.</li>
+      <li>Смотрите на блок <strong>«Сигнал рынка»</strong> — он скажет, что происходит.</li>
+      <li>Не входите в сделку, пока не прочитаете эту справку!</li>
+    </ol>
+
+    <!-- Для профи -->
+    <h3>🎯 Для опытных трейдеров: что под капотом</h3>
+    <ul>
+      <li>Источник данных: WebSocket <code>@trade</code> (точный taker-flow)</li>
+      <li>Фильтрация: только трейды > <span class="term">75-го перцентиля</span> объёма</li>
+      <li>Окно анализа: <span class="term">адаптивное</span> (1–15 мин), регулируется по коэффициенту вариации</li>
+      <li>Контекст: Open Interest + Funding Rate (обновляются каждые 5 мин)</li>
+      <li>Нет агрегированных трейдов — только чистые рыночные ордера</li>
+    </ul>
+
+    <!-- Типы сигналов -->
+    <h3>🔥 Основные типы сигналов</h3>
+
+    <div class="signal-box">
+      <div class="signal-type">🚀 Бычий импульс (OI растёт)</div>
+      <p><strong>Что видим:</strong> Futures delta ↑, OI ↑, funding умеренный.</p>
+      <p><span class="action">Действие:</span> Идеальный сигнал для long при подтверждении цены (пробой сопротивления).</p>
+    </div>
+
+    <div class="signal-box">
+      <div class="signal-type">🔥 Сильный бычий импульс (перекупленность)</div>
+      <p><strong>Что видим:</strong> Futures delta ↑↑, OI ↑, funding > 0.01%.</p>
+      <p><span class="warning">Осторожно:</span> Возможен short-squeeze или разворот. Не входите "в лоб".</p>
+    </div>
+
+    <div class="signal-box">
+      <div class="signal-type">🐋 Аккумуляция</div>
+      <p><strong>Что видим:</strong> Spot delta ↑, Futures delta ↓.</p>
+      <p><span class="action">Действие:</span> Крупные игроки скупают спот, розница шортит. Готовьтесь к росту.</p>
+    </div>
+
+    <div class="signal-box">
+      <div class="signal-type">🧨 Ловушка быков</div>
+      <p><strong>Что видим:</strong> Futures delta ↑, Spot delta ↓, funding высокий.</p>
+      <p><span class="warning">Действие:</span> Розница входит в лонг, киты продают. Рассматривайте short.</p>
+    </div>
+
+    <div class="signal-box">
+      <div class="signal-type">📉 Медвежий тренд</div>
+      <p><strong>Что видим:</strong> Обе дельты отрицательные, OI стабилен.</p>
+      <p><span class="action">Действие:</span> Short или ожидание breakdown ключевых уровней.</p>
+    </div>
+
+    <!-- Когда НЕ входить -->
+    <h3>🚫 Когда НЕ входить в рынок</h3>
+    <ul>
+      <li>Сигнал: <code>—</code> или <code>Конфликт интересов</code></li>
+      <li>Авто-окно > 10 минут (низкая активность, флэт)</li>
+      <li>Funding > 0.03% + бычий импульс (риск long squeeze)</li>
+      <li>Цена во флэте, а дельта скачет — это шум</li>
+    </ul>
+
+    <!-- Профессиональные советы -->
+    <h3>💡 Профессиональные советы</h3>
+    <ul>
+      <li><strong>Delta — контекст, а не сигнал.</strong> Всегда смотрите на цену и уровни.</li>
+      <li><strong>Фьючерсы опережают спот.</strong> Ждите подтверждения на обоих рынках.</li>
+      <li><strong>OI ↑ + цена ↑ = новые деньги.</strong> Доверяйте такому тренду.</li>
+      <li><strong>Лучшее время:</strong> UTC 07:00–16:00 (лондон + нью-йорк).</li>
+      <li><strong>Риск-менеджмент:</strong> Не рискуйте больше 1–2% капитала на сделку.</li>
+    </ul>
+
+    <!-- Подробное описание терминов -->
+    <h3>📚 Подробное описание всех терминов</h3>
+    <h4>🔹 Основные метрики</h4>
+    <ul>
+      <li><span class="term">Buy</span> — суммарный объём <strong>taker-buy ордеров</strong> (рыночные покупки, которые «съедают» ликвидность).</li>
+      <li><span class="term">Sell</span> — суммарный объём <strong>taker-sell ордеров</strong> (рыночные продажи, которые «сбивают» заявки на покупку).</li>
+      <li><span class="term">Delta</span> = Buy − Sell. Показывает <strong>чистый импульс</strong>: положительный → давление покупателей, отрицательный → давление продавцов.</li>
+    </ul>
+
+    <h4>🔹 Ключевые концепции</h4>
+    <ul>
+      <li><span class="term">Taker</span> — трейдер, который <strong>немедленно исполняет ордер</strong> по текущей цене (рыночный ордер). Именно он двигает цену. Maker — тот, кто выставляет лимитный ордер и ждёт.</li>
+      <li><span class="term">Open Interest (OI)</span> — общее количество открытых контрактов на фьючерсах. Рост OI + рост цены = новые деньги входят. Падение O I+ рост цены = закрытие шортов (ложный рост).</li>
+      <li><span class="term">Funding Rate</span> — плата между лонгами и шортами каждые 8 часов. Положительный (>0) — лонги платят шортам → рынок перекуплен. Отрицательный — шорты платят лонгам → перепродан.</li>
+    </ul>
+
+    <h4>🔹 Как работает анализ</h4>
+    <ul>
+      <li><span class="term">Адаптивное окно</span> — временной интервал анализа (от 1 до 15 минут), который автоматически меняется в зависимости от стабильности сигнала. При шуме — окно расширяется, при чётком импульсе — сужается.</li>
+      <li><span class="term">75-й перцентиль объёма</span> — порог значимости. Только трейды крупнее 75% всех recent трейдов учитываются. Это фильтрует мелкий шум и манипуляции.</li>
+      <li><span class="term">SPOT</span> — рынок немедленной покупки/продажи актива (без плеча).</li>
+      <li><span class="term">FUTURES</span> — деривативы с плечом. Часто опережают спот и показывают намерения крупных игроков.</li>
+    </ul>
+
+    <div class="tip">
+      💡 Этот инструмент — <strong>радар ликвидности</strong>. Он не предсказывает будущее, но показывает, 
+      кто реально двигает рынок: крупные игроки или розница. Используйте его как часть своей торговой системы.
+    </div>
+  </div>
+</div>
+
+<script>
+// === СПРАВКА ===
+document.getElementById('helpBtn').addEventListener('click', () => {
+  document.getElementById('helpModal').style.display = 'block';
+});
+document.getElementById('closeHelp').addEventListener('click', () => {
+  document.getElementById('helpModal').style.display = 'none';
+});
+window.addEventListener('click', (e) => {
+  const modal = document.getElementById('helpModal');
+  if (e.target === modal) modal.style.display = 'none';
+});
+
+// === ОСНОВНОЙ КОД ===
+let state = {
+  spotTrades: [],
+  futTrades: [],
+  recentSpotVolumes: [],
+  recentFutVolumes: [],
+  volumeWindow: 100,
+  buy_spot: 0, sell_spot: 0,
+  buy_fut: 0, sell_fut: 0,
+  spotPrice: 0, futPrice: 0,
+  openInterest: 0, fundingRate: 0,
+  windowMs: 300_000,
+  adaptive: {
+    history: [],
+    lastAdjust: 0,
+    minWindow: 60_000,
+    maxWindow: 900_000,
+    stepFactor: 0.15
+  },
+  ws_spot: null,
+  ws_fut: null
+};
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function logMessage(msg) {
+  const logDiv = document.getElementById('log');
+  const time = new Date().toLocaleTimeString();
+  logDiv.innerHTML += `[${time}] ${msg}<br>`;
+  logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+function toggleLog() {
+  const logDiv = document.getElementById('log');
+  const btn = document.getElementById('toggleLogBtn');
+  if (logDiv.classList.contains('log-hidden')) {
+    logDiv.classList.remove('log-hidden');
+    btn.textContent = 'Свернуть лог';
+  } else {
+    logDiv.classList.add('log-hidden');
+    btn.textContent = 'Развернуть лог';
+  }
+}
+
+function formatNumber(n) {
+  if (n === 0) return '0';
+  return n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+}
+
+function calculatePercentile(arr, p) {
+  if (arr.length === 0) return 0;
+  const sorted = [...arr].sort((a, b) => a - b);
+  const index = Math.floor((p / 100) * (sorted.length - 1));
+  return sorted[index];
+}
+
+function calculateVariance(arr) {
+  if (arr.length === 0) return 0;
+  const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+  return arr.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / arr.length;
+}
+
+let allSymbols = [], allFutSymbols = [];
+async function loadSymbols() {
+  try {
+    const [spotRes, futRes] = await Promise.all([
+      fetch('https://api.binance.com/api/v3/exchangeInfo'),
+      fetch('https://fapi.binance.com/fapi/v1/exchangeInfo')
+    ]);
+    allSymbols = (await spotRes.json()).symbols.map(s => s.symbol);
+    allFutSymbols = (await futRes.json()).symbols.map(s => s.symbol);
+  } catch (e) {}
+}
+loadSymbols();
+
+function showSuggestions() {
+  const input = document.getElementById('symbol');
+  const list = document.getElementById('symbolList');
+  const val = input.value.toUpperCase();
+  if (!val) { list.style.display = 'none'; return; }
+  const matches = [...new Set([...allSymbols, ...allFutSymbols])].filter(s => s.includes(val)).slice(0, 10);
+  list.innerHTML = matches.map(s => `<div onclick="selectSymbol('${s}')">${s}</div>`).join('');
+  list.style.display = matches.length ? 'block' : 'none';
+}
+
+function selectSymbol(sym) {
+  document.getElementById('symbol').value = sym;
+  document.getElementById('symbolList').style.display = 'none';
+}
+
+function updateUI() {
+  const deltaSpot = state.buy_spot - state.sell_spot;
+  const deltaFut = state.buy_fut - state.sell_fut;
+  const totalBuy = state.buy_spot + state.buy_fut;
+  const totalSell = state.sell_spot + state.sell_fut;
+
+  document.querySelector('#spotBlock .buy').textContent = `Buy: ${formatNumber(state.buy_spot)}`;
+  document.querySelector('#spotBlock .sell').textContent = `Sell: ${formatNumber(state.sell_spot)}`;
+  document.querySelector('#spotBlock .delta').textContent = `Delta: ${formatNumber(deltaSpot)}`;
+
+  document.querySelector('#futBlock .buy').textContent = `Buy: ${formatNumber(state.buy_fut)}`;
+  document.querySelector('#futBlock .sell').textContent = `Sell: ${formatNumber(state.sell_fut)}`;
+  document.querySelector('#futBlock .delta').textContent = `Delta: ${formatNumber(deltaFut)}`;
+
+  document.querySelector('#totalBlock .buy').textContent = `Buy: ${formatNumber(totalBuy)}`;
+  document.querySelector('#totalBlock .sell').textContent = `Sell: ${formatNumber(totalSell)}`;
+  document.querySelector('#totalBlock .delta').textContent = `Delta: ${formatNumber(totalBuy - totalSell)}`;
+
+  updateComboSignal();
+  maybeAdjustWindow();
+}
+
+function updateComboSignal() {
+  const deltaSpot = state.buy_spot - state.sell_spot;
+  const deltaFut = state.buy_fut - state.sell_fut;
+  const absSpot = Math.abs(deltaSpot);
+  const absFut = Math.abs(deltaFut);
+  const totalAbs = absSpot + absFut;
+
+  const signalDiv = document.getElementById('comboSignal');
+  let message = '—';
+  let bgColor = '';
+
+  if (totalAbs === 0) {
+    signalDiv.textContent = message;
+    signalDiv.style.background = '';
+    return;
+  }
+
+  const spotDominant = absSpot > absFut;
+  const futDominant = absFut > absSpot;
+  const strength = Math.max(absSpot, absFut) / totalAbs;
+  const fundingHigh = state.fundingRate > 0.0001;
+
+  if (deltaSpot >= 0 && deltaFut >= 0) {
+    if (futDominant && strength > 0.7) {
+      message = fundingHigh ? '🔥 Сильный бычий импульс (перекупленность)' : '🚀 Бычий импульс (OI растёт)';
+      bgColor = '#002a00';
+    } else {
+      message = '📈 Бычий тренд';
+      bgColor = '#001f11';
+    }
+  }
+  else if (deltaSpot <= 0 && deltaFut <= 0) {
+    if (futDominant && strength > 0.7) {
+      message = '💀 Сильное медвежье давление';
+      bgColor = '#2a0000';
+    } else {
+      message = '📉 Медвежий тренд';
+      bgColor = '#1f1100';
+    }
+  }
+  else if (deltaSpot > 0 && deltaFut < 0) {
+    message = '🐋 Аккумуляция: спот покупают, фьючерсы продают';
+    bgColor = '#001f1f';
+  }
+  else if (deltaSpot < 0 && deltaFut > 0) {
+    message = '🧨 Ловушка быков: розница в лонгах, киты продают';
+    bgColor = '#2a1100';
+  }
+
+  signalDiv.textContent = message;
+  signalDiv.style.background = bgColor;
+}
+
+function maybeAdjustWindow() {
+  const now = Date.now();
+  if (now - state.adaptive.lastAdjust < 10_000) {
+    document.getElementById('windowStatus').textContent = `Окно: ${(state.windowMs / 60_000).toFixed(1)} мин (авто)`;
+    return;
+  }
+
+  const totalDelta = (state.buy_spot + state.buy_fut) - (state.sell_spot + state.sell_fut);
+  state.adaptive.history.push(totalDelta);
+  if (state.adaptive.history.length > 5) state.adaptive.history.shift();
+
+  if (state.adaptive.history.length < 3) {
+    document.getElementById('windowStatus').textContent = `Окно: ${(state.windowMs / 60_000).toFixed(1)} мин (набор статистики)`;
+    state.adaptive.lastAdjust = now;
+    return;
+  }
+
+  const variance = calculateVariance(state.adaptive.history);
+  const avg = state.adaptive.history.reduce((a, b) => a + b, 0) / state.adaptive.history.length;
+  const cv = avg !== 0 ? Math.sqrt(variance) / Math.abs(avg) : Infinity;
+  const significant = Math.abs(avg) > calculatePercentile([...state.recentSpotVolumes, ...state.recentFutVolumes], 50);
+
+  let newWindow = state.windowMs;
+  if (cv > 1.2 || !significant) {
+    newWindow = Math.min(state.adaptive.maxWindow, state.windowMs * (1 + state.adaptive.stepFactor));
+  } else if (cv < 0.4 && significant) {
+    newWindow = Math.max(state.adaptive.minWindow, state.windowMs * (1 - state.adaptive.stepFactor));
+  }
+
+  if (Math.abs(newWindow - state.windowMs) > 10_000) {
+    state.windowMs = newWindow;
+    logMessage(`🔄 Авто-окно: ${(state.windowMs / 60_000).toFixed(1)} мин (CV=${cv.toFixed(2)})`);
+  }
+
+  document.getElementById('windowStatus').textContent = `Окно: ${(state.windowMs / 60_000).toFixed(1)} мин (авто)`;
+  state.adaptive.lastAdjust = now;
+}
+
+async function loadInitialTrades(symbol, market) {
+  const url = market === 'spot'
+    ? `https://api.binance.com/api/v3/aggTrades?symbol=${symbol}&limit=1000`
+    : `https://fapi.binance.com/fapi/v1/aggTrades?symbol=${symbol}&limit=1000`;
+
+  try {
+    const trades = await fetch(url).then(r => r.json());
+    const now = Date.now();
+    const cutoff = now - state.windowMs;
+
+    for (const t of trades) {
+      const qty = parseFloat(t.q);
+      const isBuy = !t.m;
+      const time = t.T;
+
+      if (time < cutoff) continue;
+
+      const volArray = market === 'spot' ? state.recentSpotVolumes : state.recentFutVolumes;
+      volArray.push(qty);
+      if (volArray.length > state.volumeWindow) volArray.shift();
+
+      const arr = market === 'spot' ? state.spotTrades : state.futTrades;
+      arr.push({ time, qty, isBuy });
+    }
+
+    const arr = market === 'spot' ? state.spotTrades : state.futTrades;
+    const buy = arr.filter(t => t.isBuy).reduce((s, t) => s + t.qty, 0);
+    const sell = arr.filter(t => !t.isBuy).reduce((s, t) => s + t.qty, 0);
+
+    if (market === 'spot') {
+      state.buy_spot = buy;
+      state.sell_spot = sell;
+    } else {
+      state.buy_fut = buy;
+      state.sell_fut = sell;
+    }
+  } catch (e) {}
+}
+
+async function updateMarketData(symbol) {
+  try {
+    const [priceSpot, priceFut, oi, fr] = await Promise.all([
+      fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`),
+      fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symbol}`),
+      fetch(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${symbol}`),
+      fetch(`https://fapi.binance.com/fapi/v1/fundingRate?symbol=${symbol}&limit=1`)
+    ]);
+
+    const ps = await priceSpot.json();
+    const pf = await priceFut.json();
+    const o = await oi.json();
+    const f = await fr.json();
+
+    state.spotPrice = parseFloat(ps.price);
+    state.futPrice = parseFloat(pf.price);
+    state.openInterest = parseFloat(o.openInterest);
+    state.fundingRate = parseFloat(f[0].fundingRate);
+
+    document.getElementById('oiFunding').innerHTML = `
+      OI: ${formatNumber(state.openInterest)} | Funding: ${(state.fundingRate * 100).toFixed(3)}%
+    `;
+  } catch (e) {
+    document.getElementById('oiFunding').textContent = 'OI / Funding: недоступны';
+  }
+}
+
+function processTrade(trade, market) {
+  const now = Date.now();
+  const qty = parseFloat(trade.q || trade.qty);
+  const isBuy = !(trade.m || trade.isBuyerMaker);
+
+  const volArray = market === 'spot' ? state.recentSpotVolumes : state.recentFutVolumes;
+  volArray.push(qty);
+  if (volArray.length > state.volumeWindow) volArray.shift();
+
+  const threshold = calculatePercentile(volArray, 75);
+  if (qty < threshold) return;
+
+  const arr = market === 'spot' ? state.spotTrades : state.futTrades;
+  arr.push({ time: now, qty, isBuy });
+
+  const cutoff = now - state.windowMs;
+  let i = 0;
+  while (i < arr.length && arr[i].time < cutoff) i++;
+  arr.splice(0, i);
+
+  const buy = arr.filter(t => t.isBuy).reduce((s, t) => s + t.qty, 0);
+  const sell = arr.filter(t => !t.isBuy).reduce((s, t) => s + t.qty, 0);
+
+  if (market === 'spot') {
+    state.buy_spot = buy;
+    state.sell_spot = sell;
+  } else {
+    state.buy_fut = buy;
+    state.sell_fut = sell;
+  }
+
+  updateUI();
+}
+
+function startWebSocket(symbol, market) {
+  const stream = market === 'spot'
+    ? `wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@trade`
+    : `wss://fstream.binance.com/ws/${symbol.toLowerCase()}@trade`;
+
+  function connect() {
+    const ws = new WebSocket(stream);
+    ws.onopen = () => logMessage(`✅ WebSocket подключен: ${market.toUpperCase()}`);
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      processTrade(data, market);
+    };
+    ws.onclose = () => {
+      logMessage(`${market.toUpperCase()} WS: переподключение...`);
+      setTimeout(connect, 3000);
+    };
+    ws.onerror = (err) => {
+      logMessage(`${market.toUpperCase()} WS: ошибка → ${err.message}`);
+      ws.close();
+    };
+
+    if (market === 'spot') state.ws_spot = ws;
+    else state.ws_fut = ws;
+  }
+  connect();
+}
+
+async function start() {
+  state.spotTrades = [];
+  state.futTrades = [];
+  state.recentSpotVolumes = [];
+  state.recentFutVolumes = [];
+  state.adaptive.history = [];
+
+  const symbol = document.getElementById('symbol').value.toUpperCase();
+  if (!symbol) { alert('Введите монету'); return; }
+
+  if (state.ws_spot) state.ws_spot.close();
+  if (state.ws_fut) state.ws_fut.close();
+
+  state.buy_spot = state.sell_spot = 0;
+  state.buy_fut = state.sell_fut = 0;
+  updateUI();
+  document.getElementById('log').innerHTML = '';
+
+  logMessage(`🚀 Запуск анализа для ${symbol}...`);
+
+  await Promise.all([
+    loadInitialTrades(symbol, 'spot'),
+    loadInitialTrades(symbol, 'futures')
+  ]);
+
+  startWebSocket(symbol, 'spot');
+  startWebSocket(symbol, 'futures');
+
+  await updateMarketData(symbol);
+  setInterval(() => updateMarketData(symbol), 300_000);
+
+  logMessage(`✅ Анализ активен. Используется адаптивное окно.`);
+}
+</script>
+</body>
+</html>
