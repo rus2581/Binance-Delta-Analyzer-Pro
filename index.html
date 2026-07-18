@@ -170,6 +170,23 @@
     font-size: 18px;
   }
   #closeHelp:hover { background: #444; }
+
+  .ws-status {
+    display:inline-block;
+    width:8px; height:8px;
+    border-radius:50%;
+    margin-right:6px;
+    background:#555;
+  }
+  .ws-status.ok { background:#00ff88; }
+  .ws-status.bad { background:#ff5555; }
+  .ws-status.warn { background:#ffcc00; }
+  #wsHealth {
+    text-align:center;
+    margin-top:8px;
+    font-size:12px;
+    color:#aaa;
+  }
 </style>
 </head>
 <body>
@@ -223,6 +240,12 @@
     <span id="oiFunding" title="Open Interest (общий объём открытых позиций) и Funding Rate (плата между лонгами/шортами). Ключевые индикаторы для фьючерсов.">OI / Funding: —</span>
   </div>
 
+  <div id="wsHealth">
+    <span class="ws-status" id="spotWsDot"></span>SPOT WS
+    &nbsp;&nbsp;
+    <span class="ws-status" id="futWsDot"></span>FUTURES WS
+  </div>
+
   <h3 style="margin-top:20px;">Лог событий</h3>
   <div class="log" id="log"></div>
   <button id="toggleLogBtn" onclick="toggleLog()">Свернуть лог</button>
@@ -253,7 +276,7 @@
     <!-- Для профи -->
     <h3>🎯 Для опытных трейдеров: что под капотом</h3>
     <ul>
-      <li>Источник данных: WebSocket <code>@trade</code> (точный taker-flow)</li>
+      <li>Источник данных: WebSocket taker-flow. Спот — поток <code>@trade</code> (сырые сделки). Фьючерсы — поток <code>@aggTrade</code> (агрегированные сделки) через маршрутизированный endpoint <code>/market/ws/</code>, так как сырой <code>@trade</code> для фьючерсов официально Binance не документирует и данные по нему не идут (см. ниже про изменение инфраструктуры Binance).</li>
       <li>Фильтрация: только трейды > <span class="term">75-го перцентиля</span> объёма</li>
       <li>Окно анализа: <span class="term">адаптивное</span> (1–15 мин), регулируется по коэффициенту вариации</li>
       <li>Контекст: Open Interest + Funding Rate (обновляются каждые 5 мин)</li>
@@ -300,6 +323,7 @@
       <li>Авто-окно > 10 минут (низкая активность, флэт)</li>
       <li>Funding > 0.03% + бычий импульс (риск long squeeze)</li>
       <li>Цена во флэте, а дельта скачет — это шум</li>
+      <li>Индикатор FUTURES WS горит жёлтым/красным (см. строку статуса подключений) — данные по фьючерсам не актуальны</li>
     </ul>
 
     <!-- Профессиональные советы -->
@@ -324,7 +348,7 @@
     <h4>🔹 Ключевые концепции</h4>
     <ul>
       <li><span class="term">Taker</span> — трейдер, который <strong>немедленно исполняет ордер</strong> по текущей цене (рыночный ордер). Именно он двигает цену. Maker — тот, кто выставляет лимитный ордер и ждёт.</li>
-      <li><span class="term">Open Interest (OI)</span> — общее количество открытых контрактов на фьючерсах. Рост OI + рост цены = новые деньги входят. Падение O I+ рост цены = закрытие шортов (ложный рост).</li>
+      <li><span class="term">Open Interest (OI)</span> — общее количество открытых контрактов на фьючерсах. Рост OI + рост цены = новые деньги входят. Падение OI + рост цены = закрытие шортов (ложный рост).</li>
       <li><span class="term">Funding Rate</span> — плата между лонгами и шортами каждые 8 часов. Положительный (>0) — лонги платят шортам → рынок перекуплен. Отрицательный — шорты платят лонгам → перепродан.</li>
     </ul>
 
@@ -335,6 +359,25 @@
       <li><span class="term">SPOT</span> — рынок немедленной покупки/продажи актива (без плеча).</li>
       <li><span class="term">FUTURES</span> — деривативы с плечом. Часто опережают спот и показывают намерения крупных игроков.</li>
     </ul>
+
+    <h4>🔹 Инфраструктурное изменение Binance (важно)</h4>
+    <p>
+      С 23.04.2026 Binance разделил WebSocket для USDⓈ-M Futures на три маршрута:
+      <code>/public</code> (книга ордеров/bookTicker), <code>/market</code> (сделки, markPrice, klines, тикеры) и <code>/private</code> (пользовательские данные).
+      Немаршрутизированные (старые) подключения после этой даты <strong>молча</strong> перестают получать всё, кроме <code>/public</code>-потоков —
+      без ошибки и без разрыва соединения.
+    </p>
+    <p>
+      Дополнительная сложность: сырой поток <code>@trade</code> для фьючерсов Binance <strong>никогда официально не документировал</strong> —
+      только <code>@aggTrade</code>. После разделения на маршруты подписка <code>/market/ws/&lt;symbol&gt;@trade</code> устанавливает соединение,
+      но не получает данных, поскольку сервер не привязывает такой (недокументированный) поток ни к одному каналу. Поэтому инструмент
+      подключается через <code>wss://fstream.binance.com/market/ws/&lt;symbol&gt;@aggTrade</code> — это официально задокументированный поток.
+    </p>
+    <p>
+      На случай изменений на стороне Binance у каждого рынка есть список запасных вариантов URL: если по текущему за 12 секунд не пришло
+      ни одного сообщения, инструмент автоматически переключается на следующий вариант и пишет об этом в лог. Индикатор рядом с окном
+      анализа (SPOT WS / FUTURES WS) горит жёлтым, пока соединение открыто, но данные ещё не подтверждены, и зелёным — как только они пошли.
+    </p>
 
     <div class="tip">
       💡 Этот инструмент — <strong>радар ликвидности</strong>. Он не предсказывает будущее, но показывает, 
@@ -376,7 +419,10 @@ let state = {
     stepFactor: 0.15
   },
   ws_spot: null,
-  ws_fut: null
+  ws_fut: null,
+  lastMsg_spot: 0,
+  lastMsg_fut: 0,
+  healthTimer: null
 };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -630,6 +676,9 @@ function processTrade(trade, market) {
   const qty = parseFloat(trade.q || trade.qty);
   const isBuy = !(trade.m || trade.isBuyerMaker);
 
+  if (market === 'spot') state.lastMsg_spot = now;
+  else state.lastMsg_fut = now;
+
   const volArray = market === 'spot' ? state.recentSpotVolumes : state.recentFutVolumes;
   volArray.push(qty);
   if (volArray.length > state.volumeWindow) volArray.shift();
@@ -659,24 +708,119 @@ function processTrade(trade, market) {
   updateUI();
 }
 
+// Binance разделил USDⓈ-M Futures WebSocket на маршруты /public, /market, /private
+// (миграция обязательна с 23.04.2026 — см. Binance "Important WebSocket Change Notice").
+// Немаршрутизированные (legacy) подключения после этой даты молча перестают получать
+// всё, кроме /public-потоков (bookTicker/depth).
+//
+// ВАЖНО: сырой поток @trade для фьючерсов НИКОГДА официально не документировался Binance
+// (ни в старой, ни в новой схеме) — задокументирован только @aggTrade, который относится
+// к категории /market. Поэтому /market/ws/<symbol>@trade коннектится (handshake проходит),
+// но сервер, судя по всему, не привязывает такую подписку ни к одному каналу — данные не идут.
+// Используем официально задокументированный @aggTrade вместо @trade.
+//
+// На случай если что-то из этого снова изменится, для каждого рынка задан список
+// кандидатов — startWebSocket переключается на следующий, если текущий "тихий".
+// У спота (stream.binance.com) разделения на /public /market /private нет, но
+// на всякий случай тоже добавлен запасной вариант.
+function buildStreamCandidates(symbol, market) {
+  const s = symbol.toLowerCase();
+  if (market === 'spot') {
+    return [
+      `wss://stream.binance.com:9443/ws/${s}@trade`,
+      `wss://stream.binance.com:9443/ws/${s}@aggTrade`
+    ];
+  }
+  return [
+    `wss://fstream.binance.com/market/ws/${s}@aggTrade`, // документированный, приоритетный
+    `wss://fstream.binance.com/market/ws/${s}@trade`,    // на случай если Binance его добавит
+    `wss://fstream.binance.com/ws/${s}@aggTrade`         // legacy-путь как последний резерв
+  ];
+}
+
+function setWsDot(market, cls) {
+  const dot = document.getElementById(market === 'spot' ? 'spotWsDot' : 'futWsDot');
+  if (!dot) return;
+  dot.classList.remove('ok', 'bad', 'warn');
+  if (cls) dot.classList.add(cls);
+}
+
+// Через сколько мс без единого сообщения считаем текущего кандидата "тихим" и
+// переключаемся на следующий вариант URL (см. buildStreamCandidates).
+const SILENCE_TIMEOUT_MS = 12_000;
+
+function startHealthCheck() {
+  if (state.healthTimer) clearInterval(state.healthTimer);
+  state.healthTimer = setInterval(() => {
+    const now = Date.now();
+    if (state.ws_spot && state.ws_spot.readyState === WebSocket.OPEN) {
+      const silent = now - state.lastMsg_spot > 20_000 && state.lastMsg_spot !== 0;
+      setWsDot('spot', silent ? 'warn' : 'ok');
+    }
+    if (state.ws_fut && state.ws_fut.readyState === WebSocket.OPEN) {
+      const silent = now - state.lastMsg_fut > 20_000 && state.lastMsg_fut !== 0;
+      setWsDot('fut', silent ? 'warn' : 'ok');
+    }
+  }, 5000);
+}
+
 function startWebSocket(symbol, market) {
-  const stream = market === 'spot'
-    ? `wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@trade`
-    : `wss://fstream.binance.com/ws/${symbol.toLowerCase()}@trade`;
+  const candidates = buildStreamCandidates(symbol, market);
+  let candidateIndex = 0;
+  let silenceTimer = null;
+  let currentWs = null;
+
+  function clearSilenceTimer() {
+    if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+  }
+
+  function armSilenceTimer(ws, url) {
+    clearSilenceTimer();
+    silenceTimer = setTimeout(() => {
+      // За SILENCE_TIMEOUT_MS не пришло ни одного сообщения — этот вариант URL,
+      // судя по всему, не отдаёт данные. Переключаемся на следующего кандидата.
+      logMessage(`⚠️ ${market.toUpperCase()} WS: нет данных ${SILENCE_TIMEOUT_MS / 1000}с на ${url} — пробую другой поток`);
+      ws.close();
+    }, SILENCE_TIMEOUT_MS);
+  }
 
   function connect() {
-    const ws = new WebSocket(stream);
-    ws.onopen = () => logMessage(`✅ WebSocket подключен: ${market.toUpperCase()}`);
+    const url = candidates[candidateIndex];
+    const ws = new WebSocket(url);
+    currentWs = ws;
+
+    ws.onopen = () => {
+      logMessage(`✅ WebSocket подключен: ${market.toUpperCase()} → ${url}`);
+      setWsDot(market, 'warn'); // подтвердим 'ok' только когда реально придут данные
+      armSilenceTimer(ws, url);
+    };
     ws.onmessage = (event) => {
+      clearSilenceTimer();
+      armSilenceTimer(ws, url); // считаем "тихим" по последнему сообщению, не только по подключению
+      setWsDot(market, 'ok');
+      if (market === 'spot') state.lastMsg_spot = Date.now();
+      else state.lastMsg_fut = Date.now();
       const data = JSON.parse(event.data);
       processTrade(data, market);
     };
     ws.onclose = () => {
-      logMessage(`${market.toUpperCase()} WS: переподключение...`);
-      setTimeout(connect, 3000);
+      clearSilenceTimer();
+      setWsDot(market, 'bad');
+      // Если это закрытие вызвано таймаутом тишины — переходим к следующему кандидату,
+      // иначе просто переподключаемся к тому же (обрыв сети и т.п.)
+      const wasThisConnection = currentWs === ws;
+      if (wasThisConnection && candidateIndex < candidates.length - 1) {
+        candidateIndex++;
+      } else if (wasThisConnection) {
+        candidateIndex = 0; // прошли все варианты — начинаем цикл заново
+        logMessage(`${market.toUpperCase()} WS: ни один из потоков не дал данных, повторяю попытки с начала списка`);
+      }
+      logMessage(`${market.toUpperCase()} WS: переподключение через ${candidates[candidateIndex]}...`);
+      setTimeout(connect, 2000);
     };
     ws.onerror = (err) => {
-      logMessage(`${market.toUpperCase()} WS: ошибка → ${err.message}`);
+      logMessage(`${market.toUpperCase()} WS: ошибка → ${err.message || 'см. консоль'}`);
+      setWsDot(market, 'bad');
       ws.close();
     };
 
@@ -692,6 +836,8 @@ async function start() {
   state.recentSpotVolumes = [];
   state.recentFutVolumes = [];
   state.adaptive.history = [];
+  state.lastMsg_spot = 0;
+  state.lastMsg_fut = 0;
 
   const symbol = document.getElementById('symbol').value.toUpperCase();
   if (!symbol) { alert('Введите монету'); return; }
@@ -703,6 +849,8 @@ async function start() {
   state.buy_fut = state.sell_fut = 0;
   updateUI();
   document.getElementById('log').innerHTML = '';
+  setWsDot('spot', '');
+  setWsDot('fut', '');
 
   logMessage(`🚀 Запуск анализа для ${symbol}...`);
 
@@ -713,6 +861,7 @@ async function start() {
 
   startWebSocket(symbol, 'spot');
   startWebSocket(symbol, 'futures');
+  startHealthCheck();
 
   await updateMarketData(symbol);
   setInterval(() => updateMarketData(symbol), 300_000);
